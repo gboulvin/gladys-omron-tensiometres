@@ -1,41 +1,46 @@
 // -----------------------------------------------------------------------------
-// Scene actions (SDK v0.14+, Gladys 5.1+).
+// Scene actions, declared in the manifest `scene_actions` and registered by
+// index.js with `gladys.onSceneAction(key, ...)`. Handlers receive the RESOLVED
+// fields and resolve the declared scalar `outputs`. Throwing fails this action
+// only. Scene TRIGGERS are fired by src/devices/bloodPressure.js.
 //
-// A scene action is an OPERATION a scene author places in a scene, with
-// parameters and a result: "identify this device", "take a snapshot", "clean
-// these rooms". Each one is declared in the manifest `scene_actions` field
-// (key, label, `fields` in the config_schema grammar, scalar `outputs`) and
-// handled here, keyed by that same `key`; index.js registers every entry with
-// `gladys.onSceneAction(key, ...)`.
-//
-// Scene TRIGGERS are the other direction ("this happened"): they are fired by
-// the device that observes the event, see src/devices/motionSensor.js.
-//
-// The rules that matter:
-//   - `fields` arrive RESOLVED: scene variables substituted, defaults applied,
-//     validated by the core; a `"source": "devices"` field is the chosen
-//     device external_id;
-//   - resolve an object of the declared `outputs` (scalars only), readable by
-//     the following actions of the scene, or `undefined` for none. Keys not
-//     declared in the manifest are dropped by the core;
-//   - throwing fails THIS action only: the scene logs it and continues. A
-//     scene action is never a condition: return an output and let the scene
-//     author gate on it;
-//   - never fire a scene event as a consequence of a received action: a scene
-//     bound to that event would loop through the integration.
+// Never fire a scene event as a consequence of a received action: a scene bound
+// to it would loop. That is why `refresh_measurements` only announces readings
+// that are really new on the cloud.
 // -----------------------------------------------------------------------------
 
 import { createLogger } from '@gladysassistant/integration-sdk';
-import { signalDevice } from './devices/index.js';
+import { classify } from './classify.js';
+import { MESSAGES } from './devices/index.js';
 
 const logger = createLogger({ name: 'scenes' });
 
+function requireConfigured(hub) {
+  if (!hub.configured) throw new Error(MESSAGES.notConfigured.en);
+}
+
 export const SCENE_ACTIONS = {
-  // The ack is awaited under the action's `timeout_seconds` (15 s in the
-  // manifest), counted from the moment the scene reaches the action.
-  async identify_device(gladys, { fields, config }) {
-    logger.info(`Scene action identify_device <- ${fields.device}`);
-    const signalled = await signalDevice(gladys, fields.device, config);
-    return { signalled };
+  async refresh_measurements(gladys, { hub }) {
+    requireConfigured(hub);
+    logger.info('Scene action refresh_measurements');
+    return { new_measurements: await hub.syncAll() };
+  },
+
+  async get_last_measurement(gladys, { fields, hub }) {
+    requireConfigured(hub);
+    logger.info(`Scene action get_last_measurement <- ${fields.device}`);
+    const profile = await hub.profileOf(fields.device);
+    if (!profile) throw new Error(`Unknown device ${fields.device}`);
+    if (!hub.latest.has(profile.id)) await hub.syncProfile(profile);
+    const last = hub.latest.get(profile.id);
+    if (!last) return { found: false };
+    return {
+      found: true,
+      systolic: last.systolic,
+      diastolic: last.diastolic,
+      pulse: Number.isFinite(last.pulse) ? last.pulse : 0,
+      category: classify(last.systolic, last.diastolic),
+      measured_at: last.measuredAt,
+    };
   },
 };

@@ -1,153 +1,138 @@
 // -----------------------------------------------------------------------------
-// Device registry.
-//
-// Add or remove device types here. Each device lives in its own file and
-// exposes the same shape:
-//   - key                        : short identifier (used in logs)
-//   - deviceExternalId(gladys)   : the device external_id (for dispatch)
-//   - buildDevice(gladys, config): the discovery payload sent to Gladys. Every
-//     feature carries `name`, `min`, `max`, `read_only` and `has_feedback`,
-//     even a text or image one (min: 0, max: 0): see switchDevice.js
-//   - onPoll(gladys, config)      (optional): periodic read, for a device
-//     published with a `poll_frequency` (see createPoller below)
-//   - onSetValue(gladys, {...})   (optional): run a user command
-//   - onGetImage(gladys, {...})   (optional): fresh camera capture, resolved
-//     as an `image/jpg;base64,...` string (cameras only)
-//   - startPush(gladys, config)   (optional): subscribe to a real-time stream
-//   - transport(gladys, config)   (optional): effective transport of the
-//     device, shown as a badge in Gladys. Either a plain string ('local' |
-//     'cloud' | 'unreachable') or an object `{ transport, degraded, message }`
-//     to also flag the "works, but not nominal" state (orange dot + tooltip)
-//   - identify(gladys, {...})     (optional): make the physical device signal
-//     itself (blink...), used by the `identify` manifest action
-//   - actions                     (optional): manifest action handlers, keyed
-//     by the action `key` declared in gladys-assistant-integration.json
-//   - sceneTriggers               (optional): keys of the manifest
-//     `scene_triggers` the device fires with `gladys.publishSceneEvent`
+// Device hub: discovers the profiles of the Omron account, reads their
+// measurements and publishes them. index.js (SDK wiring), the scene actions and
+// the widget all go through one Hub instance.
 // -----------------------------------------------------------------------------
 
-import { DEVICE_POLL_FREQUENCIES } from '@gladysassistant/integration-sdk';
-import { weatherStation } from './weatherStation.js';
-import { switchDevice } from './switchDevice.js';
-import { light } from './light.js';
-import { plug } from './plug.js';
-import { motionSensor } from './motionSensor.js';
-import { camera } from './camera.js';
+import { createLogger, DEVICE_POLL_FREQUENCIES } from '@gladysassistant/integration-sdk';
+import { isConfigured } from '../config.js';
+import { OmronClient } from '../omron.js';
+import { DEVICE_TYPE, buildDevice, publishMeasurement } from './bloodPressure.js';
 
-export const DEVICE_BLUEPRINTS = [weatherStation, switchDevice, light, plug, motionSensor, camera];
+export { SCENE_TRIGGER_KEYS } from './bloodPressure.js';
 
-// Every scene trigger key the devices fire: each one must be declared in the
-// manifest `scene_triggers` field, or the core answers 404 (see the tests).
-export const SCENE_TRIGGER_KEYS = DEVICE_BLUEPRINTS.flatMap((bp) => bp.sceneTriggers ?? []);
+const logger = createLogger({ name: DEVICE_TYPE });
 
-/**
- * Build the discovery payload for Gladys (all devices).
- */
-export function buildDiscoveredDevices(gladys, config) {
-  return DEVICE_BLUEPRINTS.map((bp) => bp.buildDevice(gladys, config));
-}
-
-/**
- * Find the blueprint that owns a given device, from its external_id
- * (used to route onPoll / onSetValue / onGetImage to the right device).
- */
-export function findBlueprintByDevice(gladys, device) {
-  return DEVICE_BLUEPRINTS.find((bp) => bp.deviceExternalId(gladys) === device.external_id);
-}
+// First read of a profile: look this far back for its latest measurement.
+const BASELINE_DAYS = 30;
+// A burst of old readings (phone synced after a long time) fires at most this
+// many scene events: the core admits 300 events a minute.
+const MAX_EVENTS_PER_SYNC = 10;
 
 // Gladys' poll ticks drift by a few milliseconds: a read due within the next
-// half-minute runs now, so a 300 s interval does not slip to 360 s.
+// half-minute runs now, so a 900 s interval does not slip to 960 s.
 const POLL_TOLERANCE_MS = DEVICE_POLL_FREQUENCIES.EVERY_MINUTES / 2;
 
-/**
- * Create the `onPoll` dispatcher: route the poll to the owner blueprint, at
- * the refresh interval the user chose (`poll_frequency` config, in seconds).
- *
- * Gladys polls a device at a fixed pace, read once when the device is
- * created and at most once a minute (DEVICE_POLL_FREQUENCIES). The polled
- * devices declare that minute, and the slower interval of the config is
- * applied here by skipping the polls in between: the user can change it at
- * any time, without re-creating the devices.
- *
- * Resolves `true` when the device was read, `false` when the poll was
- * skipped. A read that throws is retried at the next poll.
- */
-export function createPoller() {
-  const lastReads = new Map();
-  return async function pollDevice(gladys, device, config) {
-    const blueprint = findBlueprintByDevice(gladys, device);
-    if (!blueprint || typeof blueprint.onPoll !== 'function') {
-      return false;
+export class Hub {
+  constructor(gladys, clientFactory = (config) => new OmronClient(config)) {
+    this.gladys = gladys;
+    this.clientFactory = clientFactory;
+    this.configure({});
+  }
+
+  /** (Re)bind to a configuration: new credentials mean a fresh session. */
+  configure(config) {
+    this.config = config;
+    this.client = isConfigured(config) ? this.clientFactory(config) : null;
+    this.profiles = new Map(); // device external_id -> profile
+    this.lastSeen = new Map(); // profile id -> ISO date of the latest measurement read
+    this.latest = new Map(); // profile id -> latest measurement
+    this.lastReads = new Map();
+  }
+
+  get configured() {
+    return this.client !== null;
+  }
+
+  /** List the profiles of the account (used by discovery and tests of the link). */
+  async loadProfiles() {
+    if (!this.client) throw new Error('Omron account not configured');
+    const profiles = await this.client.getProfiles();
+    this.profiles = new Map(
+      profiles.map((p) => [this.gladys.externalIds(DEVICE_TYPE, p.id).device, p]),
+    );
+    return profiles;
+  }
+
+  async discoveredDevices() {
+    if (!this.client) return [];
+    const profiles = await this.loadProfiles();
+    return profiles.map((p) => buildDevice(this.gladys, p));
+  }
+
+  /** Profile owning a Gladys device external_id, or undefined. */
+  async profileOf(externalId) {
+    if (!this.profiles.has(externalId) && this.client) await this.loadProfiles();
+    return this.profiles.get(externalId);
+  }
+
+  /**
+   * Read the new measurements of a profile and publish them. The first read
+   * of a profile only sets the baseline (no scene event for old readings).
+   * @returns {Promise<number>} number of new measurements announced
+   */
+  async syncProfile(profile) {
+    const seen = this.lastSeen.get(profile.id);
+    const since = seen ? new Date(seen) : new Date(Date.now() - BASELINE_DAYS * 24 * 3600 * 1000);
+    const fresh = (await this.client.getMeasurements(profile.id, since)).filter(
+      (m) => !seen || m.measuredAt > seen,
+    );
+    if (fresh.length === 0) return 0;
+    const last = fresh.at(-1);
+    this.lastSeen.set(profile.id, last.measuredAt);
+    this.latest.set(profile.id, last);
+    if (!seen) {
+      await publishMeasurement(this.gladys, profile, last, { announce: false });
+      return 0;
     }
+    // Oldest first, so the device ends on the latest value; only the most
+    // recent readings fire events.
+    const announced = fresh.slice(-MAX_EVENTS_PER_SYNC);
+    for (const m of fresh) {
+      await publishMeasurement(this.gladys, profile, m, { announce: announced.includes(m) });
+    }
+    logger.info(`${fresh.length} new measurement(s) for profile ${profile.id}`);
+    return fresh.length;
+  }
+
+  /** Sync every profile of the account. @returns {Promise<number>} new measurements */
+  async syncAll() {
+    if (!this.client) throw new Error('Omron account not configured');
+    let total = 0;
+    for (const profile of await this.loadProfiles()) {
+      total += await this.syncProfile(profile);
+    }
+    return total;
+  }
+
+  /**
+   * `onPoll` dispatcher: read the device's profile at the refresh interval of
+   * the config (`poll_frequency`, seconds). Resolves `true` when it was read,
+   * `false` when skipped. A failing read is retried at the next poll.
+   */
+  async poll(device) {
+    if (!this.client) return false;
     const now = Date.now();
-    const lastRead = lastReads.get(device.external_id);
+    const lastRead = this.lastReads.get(device.external_id);
     if (
       lastRead !== undefined &&
-      now - lastRead < config.poll_frequency * 1000 - POLL_TOLERANCE_MS
+      now - lastRead < this.config.poll_frequency * 1000 - POLL_TOLERANCE_MS
     ) {
       return false;
     }
-    await blueprint.onPoll(gladys, config);
-    lastReads.set(device.external_id, now);
+    const profile = await this.profileOf(device.external_id);
+    if (!profile) return false;
+    await this.syncProfile(profile);
+    this.lastReads.set(device.external_id, now);
     return true;
-  };
-}
-
-/**
- * Build the `publishTransports` payload: one entry per blueprint that reports
- * its effective transport (dual-channel devices). Devices with a single,
- * obvious channel simply do not implement `transport()`.
- *
- * A blueprint returns either a plain transport string, or an object
- * `{ transport, degraded, message }` when it needs to flag a degraded state
- * (SDK v0.7+): "it works, but not in the nominal mode" — e.g. local preferred
- * but refused, falling back to cloud. Entries WITHOUT `degraded` clear a
- * previously published degraded state, so nominal blueprints have nothing
- * special to do.
- */
-export function buildTransportEntries(gladys, config) {
-  return DEVICE_BLUEPRINTS.filter((bp) => typeof bp.transport === 'function').map((bp) => {
-    const reported = bp.transport(gladys, config);
-    const entry = typeof reported === 'string' ? { transport: reported } : reported;
-    return { external_id: bp.deviceExternalId(gladys), ...entry };
-  });
-}
-
-/**
- * Make a device signal itself (blink...) so the user can spot it among
- * identical hardware. Resolves `false` when the device has no way to.
- *
- * Written once, reached from three surfaces: the `identify` manifest action
- * (Configuration screen), the `identify_device` scene action (src/scenes.js)
- * and the button of the `demo_status` dashboard widget (src/widgets.js).
- */
-export async function signalDevice(gladys, externalId, config) {
-  const blueprint = findBlueprintByDevice(gladys, { external_id: externalId });
-  if (!blueprint || typeof blueprint.identify !== 'function') {
-    return false;
   }
-  await blueprint.identify(gladys, { config });
-  return true;
 }
 
-/**
- * Handler of the `identify` manifest action: make the chosen device signal
- * itself, and say so under the button.
- *
- * `externalId` comes from the action's dynamic select (`"source": "devices"`
- * in the manifest): the Configuration screen populates the options with the
- * integration's OWN created devices (label = device name, value =
- * external_id), so the user never copies an identifier by hand.
- */
-export async function identifyDevice(gladys, externalId, config) {
-  if (!(await signalDevice(gladys, externalId, config))) {
-    return {
-      en: 'This device has no way to signal itself.',
-      fr: 'Cet appareil ne peut pas se signaler.',
-    };
-  }
-  return {
-    en: 'Look around: the device is signalling itself.',
-    fr: "Regardez autour de vous : l'appareil se signale.",
-  };
-}
+export const MESSAGES = {
+  notConfigured: {
+    en: 'Fill in the Omron account in the configuration first.',
+    fr: "Renseignez d'abord le compte Omron dans la configuration.",
+    de: 'Tragen Sie zuerst das Omron-Konto in der Konfiguration ein.',
+    es: 'Introduzca primero la cuenta de Omron en la configuración.',
+  },
+};
