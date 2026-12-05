@@ -3,177 +3,432 @@
   "type": "device",
   "name": "Omron (tensiomètres)",
   "description": {
-    "en": "Tensiomètres Omron connectés",
-    "fr": "Intégration Omron (tensiomètres) pour Gladys Assistant.",
-    "de": "Omron (tensiomètres)-Integration für Gladys Assistant.",
-    "es": "Integración de Omron (tensiomètres) para Gladys Assistant."
+    "en": "Blood pressure readings from your Omron cloud account",
+    "fr": "Mesures de tension de votre compte cloud Omron",
+    "de": "Blutdruckwerte aus Ihrem Omron-Cloud-Konto",
+    "es": "Lecturas de tensión de su cuenta en la nube de Omron"
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/gboulvin/gladys-omron-tensiometres:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/gboulvin/gladys-omron-tensiometres/main/cover.png",
   "categories": ["services"],
-  "transports": ["local", "cloud"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
-      "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+      "label": {
+        "en": "Getting started",
+        "fr": "Pour commencer",
+        "de": "Erste Schritte",
+        "es": "Primeros pasos"
       },
-      "links": [
-        {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
-        }
-      ]
+      "description": {
+        "en": "Enter the account you use in the OMRON connect app and the address of the cloud service. Each profile of the account becomes a device. The integration only reads: it never changes your data.",
+        "fr": "Saisissez le compte utilisé dans l'application OMRON connect et l'adresse du service cloud. Chaque profil du compte devient un appareil. L'intégration ne fait que lire : elle ne modifie jamais vos données.",
+        "de": "Geben Sie das Konto der OMRON-connect-App und die Adresse des Cloud-Dienstes ein. Jedes Profil des Kontos wird zu einem Gerät. Die Integration liest nur und ändert nie Ihre Daten.",
+        "es": "Introduzca la cuenta de la aplicación OMRON connect y la dirección del servicio en la nube. Cada perfil de la cuenta se convierte en un dispositivo. La integración solo lee: nunca modifica sus datos."
+      }
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "api_url",
+      "type": "string",
+      "label": {
+        "en": "Cloud service address",
+        "fr": "Adresse du service cloud",
+        "de": "Adresse des Cloud-Dienstes",
+        "es": "Dirección del servicio en la nube"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "HTTPS address of the Omron cloud service (see the documentation).",
+        "fr": "Adresse HTTPS du service cloud Omron (voir la documentation).",
+        "de": "HTTPS-Adresse des Omron-Cloud-Dienstes (siehe Dokumentation).",
+        "es": "Dirección HTTPS del servicio en la nube de Omron (consulte la documentación)."
+      },
+      "placeholder": {
+        "en": "https://…",
+        "fr": "https://…",
+        "de": "https://…",
+        "es": "https://…"
+      },
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "email",
+      "type": "string",
+      "label": {
+        "en": "Email",
+        "fr": "E-mail",
+        "de": "E-Mail",
+        "es": "Correo electrónico"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "placeholder": {
+        "en": "name@example.com",
+        "fr": "nom@exemple.fr",
+        "de": "name@beispiel.de",
+        "es": "nombre@ejemplo.es"
+      },
+      "required": true
     },
     {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "en": "Password",
+        "fr": "Mot de passe",
+        "de": "Passwort",
+        "es": "Contraseña"
+      },
+      "required": true
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often the cloud is read, in seconds (one minute minimum).",
+        "fr": "Fréquence de lecture du cloud, en secondes (une minute minimum).",
+        "de": "Wie oft die Cloud gelesen wird, in Sekunden (mindestens eine Minute).",
+        "es": "Frecuencia de lectura de la nube, en segundos (mínimo un minuto)."
       },
       "required": false,
-      "default": 300,
+      "default": 900,
       "min": 60,
       "max": 3600
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "new_measurement",
+      "label": {
+        "en": "New measurement",
+        "fr": "Nouvelle mesure",
+        "de": "Neue Messung",
+        "es": "Nueva medición"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A new blood pressure reading arrived from the Omron cloud.",
+        "fr": "Une nouvelle mesure de tension est arrivée du cloud Omron.",
+        "de": "Eine neue Blutdruckmessung ist aus der Omron-Cloud eingetroffen.",
+        "es": "Ha llegado una nueva lectura de tensión desde la nube de Omron."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
+          "label": {
+            "en": "Profile",
+            "fr": "Profil",
+            "de": "Profil",
+            "es": "Perfil"
+          }
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "systolic",
+          "type": "number",
+          "label": {
+            "en": "Systolic (mmHg)",
+            "fr": "Systolique (mmHg)",
+            "de": "Systolisch (mmHg)",
+            "es": "Sistólica (mmHg)"
+          }
+        },
+        {
+          "key": "diastolic",
+          "type": "number",
+          "label": {
+            "en": "Diastolic (mmHg)",
+            "fr": "Diastolique (mmHg)",
+            "de": "Diastolisch (mmHg)",
+            "es": "Diastólica (mmHg)"
+          }
+        },
+        {
+          "key": "pulse",
+          "type": "number",
+          "label": {
+            "en": "Pulse (bpm)",
+            "fr": "Pouls (bpm)",
+            "de": "Puls (bpm)",
+            "es": "Pulso (lpm)"
+          }
+        },
+        {
+          "key": "category",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Category",
+            "fr": "Catégorie",
+            "de": "Kategorie",
+            "es": "Categoría"
+          }
+        },
+        {
+          "key": "irregular_heartbeat",
+          "type": "boolean",
+          "label": {
+            "en": "Irregular heartbeat",
+            "fr": "Rythme irrégulier",
+            "de": "Unregelmäßiger Herzschlag",
+            "es": "Latido irregular"
+          }
+        }
+      ]
+    },
+    {
+      "key": "high_blood_pressure",
+      "label": {
+        "en": "High blood pressure",
+        "fr": "Tension élevée",
+        "de": "Erhöhter Blutdruck",
+        "es": "Tensión alta"
+      },
+      "description": {
+        "en": "A reading reached 140/90 mmHg or more.",
+        "fr": "Une mesure a atteint 140/90 mmHg ou plus.",
+        "de": "Eine Messung erreichte 140/90 mmHg oder mehr.",
+        "es": "Una lectura alcanzó 140/90 mmHg o más."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Profile",
+            "fr": "Profil",
+            "de": "Profil",
+            "es": "Perfil"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "systolic",
+          "type": "number",
+          "label": {
+            "en": "Systolic (mmHg)",
+            "fr": "Systolique (mmHg)",
+            "de": "Systolisch (mmHg)",
+            "es": "Sistólica (mmHg)"
+          }
+        },
+        {
+          "key": "diastolic",
+          "type": "number",
+          "label": {
+            "en": "Diastolic (mmHg)",
+            "fr": "Diastolique (mmHg)",
+            "de": "Diastolisch (mmHg)",
+            "es": "Diastólica (mmHg)"
+          }
+        },
+        {
+          "key": "pulse",
+          "type": "number",
+          "label": {
+            "en": "Pulse (bpm)",
+            "fr": "Pouls (bpm)",
+            "de": "Puls (bpm)",
+            "es": "Pulso (lpm)"
+          }
+        },
+        {
+          "key": "category",
+          "type": "string",
+          "label": {
+            "en": "Category",
+            "fr": "Catégorie",
+            "de": "Kategorie",
+            "es": "Categoría"
+          }
+        },
+        {
+          "key": "irregular_heartbeat",
+          "type": "boolean",
+          "label": {
+            "en": "Irregular heartbeat",
+            "fr": "Rythme irrégulier",
+            "de": "Unregelmäßiger Herzschlag",
+            "es": "Latido irregular"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "refresh_measurements",
+      "label": {
+        "en": "Refresh measurements",
+        "fr": "Actualiser les mesures",
+        "de": "Messungen aktualisieren",
+        "es": "Actualizar mediciones"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Read the Omron cloud now and publish new readings.",
+        "fr": "Lit le cloud Omron maintenant et publie les nouvelles mesures.",
+        "de": "Liest die Omron-Cloud jetzt und veröffentlicht neue Messungen.",
+        "es": "Lee la nube de Omron ahora y publica las nuevas lecturas."
+      },
+      "timeout_seconds": 30,
+      "outputs": [
+        {
+          "key": "new_measurements",
+          "type": "number",
+          "label": {
+            "en": "New measurements",
+            "fr": "Nouvelles mesures",
+            "de": "Neue Messungen",
+            "es": "Nuevas mediciones"
+          }
+        }
+      ]
+    },
+    {
+      "key": "get_last_measurement",
+      "label": {
+        "en": "Get the last measurement",
+        "fr": "Obtenir la dernière mesure",
+        "de": "Letzte Messung abrufen",
+        "es": "Obtener la última medición"
+      },
+      "description": {
+        "en": "Return the latest reading of a profile for the next actions.",
+        "fr": "Renvoie la dernière mesure d'un profil pour les actions suivantes.",
+        "de": "Gibt die letzte Messung eines Profils für die nächsten Aktionen zurück.",
+        "es": "Devuelve la última lectura de un perfil para las siguientes acciones."
+      },
+      "timeout_seconds": 30,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Profile",
+            "fr": "Profil",
+            "de": "Profil",
+            "es": "Perfil"
+          },
           "required": true
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "found",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Reading found",
+            "fr": "Mesure trouvée",
+            "de": "Messung gefunden",
+            "es": "Lectura encontrada"
+          }
+        },
+        {
+          "key": "systolic",
+          "type": "number",
+          "label": {
+            "en": "Systolic (mmHg)",
+            "fr": "Systolique (mmHg)",
+            "de": "Systolisch (mmHg)",
+            "es": "Sistólica (mmHg)"
+          }
+        },
+        {
+          "key": "diastolic",
+          "type": "number",
+          "label": {
+            "en": "Diastolic (mmHg)",
+            "fr": "Diastolique (mmHg)",
+            "de": "Diastolisch (mmHg)",
+            "es": "Diastólica (mmHg)"
+          }
+        },
+        {
+          "key": "pulse",
+          "type": "number",
+          "label": {
+            "en": "Pulse (bpm)",
+            "fr": "Pouls (bpm)",
+            "de": "Puls (bpm)",
+            "es": "Pulso (lpm)"
+          }
+        },
+        {
+          "key": "category",
+          "type": "string",
+          "label": {
+            "en": "Category",
+            "fr": "Catégorie",
+            "de": "Kategorie",
+            "es": "Categoría"
+          }
+        },
+        {
+          "key": "measured_at",
+          "type": "string",
+          "label": {
+            "en": "Measured at",
+            "fr": "Mesurée le",
+            "de": "Gemessen am",
+            "es": "Medida el"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "last_measurement",
+      "label": {
+        "en": "Last blood pressure",
+        "fr": "Dernière tension",
+        "de": "Letzter Blutdruck",
+        "es": "Última tensión"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Systolic, diastolic, pulse and category of the latest reading.",
+        "fr": "Systolique, diastolique, pouls et catégorie de la dernière mesure.",
+        "de": "Systolisch, diastolisch, Puls und Kategorie der letzten Messung.",
+        "es": "Sistólica, diastólica, pulso y categoría de la última lectura."
+      },
+      "icon": "heart",
+      "action_timeout_seconds": 30,
+      "settings": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Profile",
+            "fr": "Profil",
+            "de": "Profil",
+            "es": "Perfil"
+          }
+        }
+      ]
     }
   ]
 }

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 534" width="800" height="534">
+  <rect width="800" height="534" fill="#0b3a6e"/>
+  <rect y="400" width="800" height="134" fill="#082c55"/>
+  <!-- cuff -->
+  <rect x="90" y="150" width="250" height="170" rx="26" fill="#ffffff"/>
+  <rect x="90" y="150" width="70" height="170" rx="26" fill="#e30613"/>
+  <rect x="120" y="150" width="40" height="170" fill="#e30613"/>
+  <!-- display -->
+  <rect x="190" y="185" width="120" height="100" rx="12" fill="#0b3a6e"/>
+  <text x="250" y="238" font-family="sans-serif" font-size="34" font-weight="700" fill="#7fe3a8" text-anchor="middle">120</text>
+  <text x="250" y="272" font-family="sans-serif" font-size="26" fill="#7fe3a8" text-anchor="middle">80</text>
+  <!-- tube and bulb -->
+  <path d="M340 235 C400 235 400 330 460 330" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+  <ellipse cx="490" cy="330" rx="34" ry="24" fill="#ffffff"/>
+  <!-- heart + pulse -->
+  <path d="M600 230 C560 190 520 240 600 300 C680 240 640 190 600 230 Z" fill="#e30613"/>
+  <polyline points="500,380 560,380 580,350 605,405 625,370 640,380 720,380" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="400" y="85" font-family="sans-serif" font-size="64" font-weight="700" fill="#ffffff" text-anchor="middle">Omron</text>
+  <text x="400" y="125" font-family="sans-serif" font-size="30" fill="#bcd6f2" text-anchor="middle">tensiomètres</text>
+  <text x="400" y="480" font-family="sans-serif" font-size="26" fill="#bcd6f2" text-anchor="middle">Gladys Assistant</text>
+</svg>
