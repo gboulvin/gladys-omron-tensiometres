@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-05
+
 ### Added
 
 - Omron cloud client (account email and password, token kept in memory): one `blood-pressure` device per profile, with systolic and diastolic pressure, pulse and irregular heartbeat, read at the configured interval.
@@ -28,4 +30,5 @@ the notes of the version's GitHub Release.
 
 - The template demo devices (weather station, switch, light, plug, motion sensor, camera), `src/weather.js` and their manifest entries, scenes, widget, tests and documentation.
 
-[Unreleased]: https://github.com/gboulvin/gladys-omron-tensiometres/commits/main
+[Unreleased]: https://github.com/gboulvin/gladys-omron-tensiometres/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gboulvin/gladys-omron-tensiometres/releases/tag/v1.1.0
